@@ -314,6 +314,25 @@ function carregarPlantoes(substituir){
   $("avisoPlantoes").textContent = avisos.join(" ");
 }
 
+// O "reforço" era alguém da escala: junta os dois, inclusive nos horários já salvos
+function vincular(nome, alvo){
+  const n = norm(nome), destino = lerEscala().filter(m => m.nome === alvo);
+  vinculos[n] = alvo; gravar("vinculos", JSON.stringify(vinculos));
+  plantao.extras = (plantao.extras || []).filter(x => norm(x) !== n);
+  gravar("reforcos", JSON.stringify(reforcosConhecidos().filter(x => norm(x) !== n)));
+  for (const [h, salvo] of Object.entries(plantao.horas)){
+    const dele = salvo.medicos.find(m => m.externo && norm(m.nome) === n);
+    if (!dele) continue;
+    salvo.medicos = salvo.medicos.filter(m => m !== dele);
+    if (dele.status === "Sem plantão") continue;
+    const escalado = destino.find(m => naEscala(m, +h)), linha = escalado || destino[0];
+    let reg = salvo.medicos.find(m => chave(m) === chave(linha));
+    if (!reg){ const {nome,ent,sai,a,b} = linha; salvo.medicos.push(reg = {nome,ent,sai,a,b}); }
+    reg.status = dele.status; reg.reforco = !escalado;
+  }
+  persistir(); ajustes = {}; atualizar();
+}
+
 function atualizar(){
   const h = +$("hora").value;
   const temFila = !!$("entrada").value.trim();
@@ -364,13 +383,14 @@ function atualizar(){
   }));
 
   const daEscala = [...new Set(lerEscala().filter(m => m.nome).map(m => m.nome))];
-  $("vinculos").replaceChildren(...semPar.map(nome => {
+  // Todo reforço de fora da escala pode ser vinculado, mesmo depois de salvo
+  $("vinculos").replaceChildren(...linhas.filter(m => m.externo && m.status !== "Sem plantão").map(({nome}) => {
     const d = el("div"); d.className = "vinculo";
     const sel = el("select");
     sel.setAttribute("aria-label", "Vincular " + nome);
     opcoes(sel, ["", ...daEscala], v => v || "É da escala? Escolha…");
-    sel.onchange = () => { vinculos[norm(nome)] = sel.value; gravar("vinculos", JSON.stringify(vinculos)); ajustes = {}; atualizar(); };
-    d.append(el("span", "Adicionado como reforço: " + nome), sel);
+    sel.onchange = () => vincular(nome, sel.value);
+    d.append(el("span", "Reforço: " + nome), sel);
     return d;
   }));
 
@@ -502,10 +522,10 @@ function montarPlanilha(){
   const horas = [];
   for (let k = ordem(salvas[0]); k <= ordem(salvas[salvas.length-1]); k++) horas.push((plantao.inicio + k) % 24);
 
-  const medicos = new Map(todos().filter(m => m.nome).map(m => [chave(m), m]));
-  for (const h of salvas) for (const m of plantao.horas[h].medicos) if (!medicos.has(chaveSalva(m))) medicos.set(chaveSalva(m), m);
   const daEscala = new Map(lerEscala().filter(m => m.nome).map(m => [norm(m.nome), chave(m)]));
   const chaveSalva = m => m.externo && daEscala.get(norm(m.nome)) || chave(m);
+  const medicos = new Map(todos().filter(m => m.nome).map(m => [chave(m), m]));
+  for (const h of salvas) for (const m of plantao.horas[h].medicos) if (!medicos.has(chaveSalva(m))) medicos.set(chaveSalva(m), m);
   const porHora = new Map(salvas.map(h => [h, new Map(plantao.horas[h].medicos.map(m => [chaveSalva(m), m.status]))]));
   // Médico de fora só entra na planilha se ajudou em algum horário
   for (const [k, m] of medicos) if (m.externo && ![...porHora.values()].some(x => x.has(k) && x.get(k) !== "Sem plantão")) medicos.delete(k);
