@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de médicos por hora</title>
+<style>
+  :root{color-scheme:light dark;--bg:#eef3f4;--card:#fff;--tx:#12303a;--sub:#526b73;--line:#cbd9dc;--ac:#0b6e75;--on:#fff;--warn:#8a4b00}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e1b20;--card:#15262d;--tx:#e4eff1;--sub:#9db4ba;--line:#2c434b;--ac:#62c6c4;--on:#08252a;--warn:#f0b56a}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+  main{max-width:1000px;margin:auto;padding:24px 16px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
+  header{grid-column:1/-1}
+  h1{margin:0;font-size:1.7rem}
+  header p{margin:4px 0 0;color:var(--sub)}
+  h2{font-size:1.05rem;margin:0 0 8px}
+  textarea{width:100%;height:420px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--tx);font:13px/1.45 ui-monospace,monospace}
+  button{padding:9px 14px;border:1px solid var(--ac);border-radius:8px;background:var(--ac);color:var(--on);font:600 .9rem system-ui,sans-serif;cursor:pointer;margin:8px 8px 0 0}
+  button.sec{background:transparent;color:var(--ac)}
+  button:disabled{opacity:.45;cursor:default}
+  :focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+  .tabela{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+  th:not(:first-child),td:not(:first-child){text-align:right;white-space:nowrap}
+  #resumo{font-size:1.3rem;font-weight:700;margin:0 0 8px}
+  #aviso{color:var(--warn)}
+  .full{grid-column:1/-1}
+  select,input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--tx)}
+  #entrada{height:260px}
+  #escala{height:220px;margin-top:8px}
+  summary{cursor:pointer;font-weight:600}
+  tr.fora td{color:var(--sub)}
+  .vinculo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+  #horas{display:flex;flex-wrap:wrap;gap:0 4px}
+  #horas button{background:transparent;color:var(--ac)}
+  #horas button[aria-pressed="true"]{background:var(--ac);color:var(--on)}
+  label{margin-right:12px}
+  .topo{background:linear-gradient(135deg,#084c52,#0b6e75);color:#fff;border-radius:14px;padding:20px}
+  .topo .titulo{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start}
+  .topo p{color:#d3e9ea}
+  .topo .quando{margin:0;padding:6px 14px;border-radius:999px;background:#ffffff26;color:#fff;font-weight:600}
+  .placar{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0 0}
+  .placar div{background:#fff;color:#12303a;border-radius:10px;padding:10px 14px;border-top:5px solid #7f9aa0}
+  .placar .atendendo{border-color:#2e9e4f}.placar .disponivel{border-color:#2f7fd1}.placar .pausa{border-color:#e39a22}
+  .placar dt{font-size:.85rem;color:#526b73}
+  .placar dd{margin:0;font-size:2rem;font-weight:700;line-height:1.15}
+  #reforco{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  #reforco label{width:100%;font-weight:600;margin:0}
+  #reforco button{margin:0}
+  #nomeReforco{flex:1;min-width:180px}
+  #anteriores{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+  #anteriores:empty,#avisoReforco:empty{display:none}
+  #avisoReforco{margin:0;width:100%}
+  .selo{margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid var(--ac);color:var(--ac);font-size:.75rem;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <header class="topo">
+    <div class="titulo">
+      <div>
+        <h1>Controle de médicos por hora</h1>
+        <p>A cada hora, cole a fila, confira e salve. No fim do plantão, baixe a planilha. Nada é enviado para fora do seu navegador.</p>
+      </div>
+      <p class="quando" id="quando"></p>
+    </div>
+    <dl class="placar">
+      <div><dt>Na escala</dt><dd id="tEscala">–</dd></div>
+      <div class="atendendo"><dt>Atendendo</dt><dd id="tAtendendo">–</dd></div>
+      <div class="disponivel"><dt>Disponíveis</dt><dd id="tDisponivel">–</dd></div>
+      <div class="pausa"><dt>Em pausa</dt><dd id="tPausa">–</dd></div>
+      <div><dt>Na fila</dt><dd id="tFila">–</dd></div>
+    </dl>
+  </header>
+
+  <details class="full">
+    <summary>Escala do plantão (atualize quando mudar)</summary>
+    <p>Na planilha, selecione as colunas Médico, Entrada e Saída, da primeira à última linha de médico, copie e cole aqui. A ordem precisa ser a mesma da planilha.</p>
+    <textarea id="escala" spellcheck="false"></textarea>
+  </details>
+
+  <section class="full">
+    <h2>Plantão</h2>
+    <label>Data <input type="date" id="data"></label>
+    <label>Começa às <select id="inicio"></select></label>
+    <div id="horas" aria-label="Horários salvos"></div>
+    <button id="exportar" disabled>Baixar planilha do plantão</button>
+    <button class="sec" id="novo">Novo plantão</button>
+    <p id="guardado" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h2><label for="hora">1. Horário do controle</label></h2>
+    <select id="hora"></select>
+    <h2 style="margin-top:16px"><label for="entrada">2. Texto da fila</label></h2>
+    <textarea id="entrada" placeholder="Cole aqui os atendimentos copiados do sistema" spellcheck="false"></textarea>
+    <button class="sec" id="limpar">Limpar</button>
+    <h2 style="margin-top:16px"><label for="naFila">Pacientes na fila agora</label></h2>
+    <input type="number" id="naFila" min="0" step="1" inputmode="numeric" placeholder="0">
+    <div id="vinculos"></div>
+    <p id="aviso"></p>
+  </section>
+
+  <section>
+    <h2>3. Conferir e copiar</h2>
+    <p id="resumo" aria-live="polite"></p>
+    <button id="salvar" disabled>Salvar horário</button>
+    <button class="sec" id="copiarRelatorio" disabled>Copiar relatório para liderança</button>
+    <form id="reforco">
+      <label for="nomeReforco">Entrou para ajudar?</label>
+      <input id="nomeReforco" list="conhecidos" placeholder="Nome do médico" autocomplete="off">
+      <datalist id="conhecidos"></datalist>
+      <select id="statusReforco" aria-label="Status do reforço"><option>Atendendo</option><option>Disponível</option><option>Em pausa</option></select>
+      <button>Adicionar reforço</button>
+      <div id="anteriores"></div>
+      <p id="avisoReforco" aria-live="polite"></p>
+    </form>
+    <div class="tabela">
+      <table>
+        <thead><tr><th>Médico</th><th>Turno</th><th>Status</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ESCALA_PADRAO = "Leticia Nunes\t19:00\t7:00\nPaulo Filho\t19:00\t2:00\nVitor Giocomin\t21:30\t1:30\nVauildson Bezerra\t23:00\t7:00\nJoão Coelho\t23:00\t7:00\nDamarys Almeida\t23:00\t7:00\nLeonardo Parisi\t23:00\t7:00\nFelipe Abdo\t23:00\t3:00\nMilena Alves\t3:00\t9:00\nMarjorye Leitao\t4:00\t8:00\nItalo Nascimento\t4:00\t12:00\nDulcinete Ferreira\t5:00\t6:00\nGabriel Evanoski\t6:00\t12:00\nGabriel Manoel\t6:00\t12:30\nJuliana Leite\t6:00\t12:00\nDebora Machado\t6:00\t10:00\nDaniel Mota\t6:00\t9:00\nGlaucia Dantas\t6:00\t10:00\nHudson Silva\t6:00\t8:00\nLuisa Martins\t6:00\t12:00\nPatrick Santos\t6:00\t12:00\nVictor Nascimento\t6:00\t9:00\nRhayra Villa\t6:00\t8:00\nLiamara Lezan\t6:00\t9:00\nIgor Domingos\t6:30\t13:00\nDulcinete Ferreira\t6:35\t8:00";
+const STATUS = ["Atendendo","Disponível","Em pausa",""];
+const ler = (k, p) => { try { return localStorage.getItem(k) ?? p; } catch { return p; } };
+const gravar = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+let vinculos = {};
+try { vinculos = JSON.parse(ler("vinculos","{}")); } catch {}
+let ajustes = {};   // status trocados à mão, por linha da escala
+let linhas = [];
+let plantao = {data:"", inicio:0, horas:{}};
+try { plantao = JSON.parse(ler("plantao","")) || plantao; } catch {}
+let horaAtual = 0, alterado = false, filaDigitada = false;
+
+// Linha que abre um atendimento: tem o status e colunas separadas
+const ehCabecalho = l => /em atendimento|\bna fila\b|aguardando|finalizado|cancelado/i.test(l) && /remoto|presencial|HC-|\bmin\b/i.test(l);
+// Linhas que nunca são nome de pessoa
+const ehMeta = l => /^(m[ée]dico|paciente|atendimento priorit|com v[íi]deo|sem v[íi]deo|com [áa]udio|encaixe|furou)/i.test(l) || /\d/.test(l) || /^[—–-]+$/.test(l);
+
+function extrair(texto){
+  const blocos = [];
+  let atual = null;
+  for (const bruta of texto.split(/\r?\n/)){
+    const linha = bruta.replace(/\d+\s*[ªa]\s*chamada/i,"").trim();
+    if (!linha) continue;
+    if (ehCabecalho(linha)){
+      const tempo = linha.match(/(?:(\d+)\s*h\s*)?(\d+)\s*min/i);
+      atual = {ativo:/em atendimento/i.test(linha), min: tempo ? (+tempo[1]||0)*60 + +tempo[2] : 0, nomes:[]};
+      atual.espera = /\bna fila\b|aguardando/i.test(linha);
+      blocos.push(atual);
+    } else if (atual && !ehMeta(linha)){
+      atual.nomes.push(linha.split("\t")[0].trim());
+    }
+  }
+
+  const mapa = new Map();
+  let semMedico = 0;
+  for (const b of blocos){
+    if (!b.ativo) continue;
+    // Ordem no bloco: paciente, depois médico
+    if (b.nomes.length < 2){ semMedico++; continue; }
+    const nome = b.nomes[b.nomes.length - 1].replace(/\s+/g," ");
+    const chave = nome.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    const m = mapa.get(chave) || {nome, qtd:0, min:0};
+    m.qtd++;
+    m.min = Math.max(m.min, b.min);
+    mapa.set(chave, m);
+  }
+  return {lista:[...mapa.values()].sort((a,b) => a.nome.localeCompare(b.nome,"pt-BR")), semMedico, naFila: blocos.filter(b => b.espera).length};
+}
+
+
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^\s*dra?\b\.?/,"").replace(/\s+/g," ").trim();
+const minutos = t => { const m = /^(\d{1,2})[:h](\d{2})?/.exec((t||"").trim()); return m ? +m[1]*60 + +(m[2]||0) : null; };
+
+// Uma linha por linha colada, para a coluna copiada ficar alinhada com a planilha
+function lerEscala(){
+  const r = $("escala").value.split(/\r?\n/).map(l => {
+    const [nome="", ent="", sai=""] = l.split(/\t|;|,/).map(s => s.trim());
+    return {nome, ent, sai, a: minutos(ent), b: minutos(sai)};
+  });
+  while (r.length && !r[0].nome) r.shift();
+  while (r.length && !r[r.length-1].nome) r.pop();
+  if (r.length && /^m[ée]dico$/i.test(r[0].nome)) r.shift();
+  return r;
+}
+
+// O médico está na escala se o turno encosta em qualquer minuto da hora escolhida
+function naEscala(m, h){
+  if (m.a === null || m.b === null) return false;
+  const trechos = m.b > m.a ? [[m.a, m.b]] : [[m.a, 1440], [0, m.b]];
+  return trechos.some(([i,f]) => i < (h+1)*60 && f > h*60);
+}
+
+// Nome do sistema -> nome da escala
+function casar(nome, nomes){
+  const n = norm(nome);
+  if (vinculos[n] && nomes.includes(vinculos[n])) return vinculos[n];
+  const partes = n.split(" ");
+  const achados = nomes.filter(x => {
+    const p = norm(x).split(" ");
+    return p[0] === partes[0] && p.every(t => partes.includes(t));
+  });
+  return achados.length === 1 ? achados[0] : null;
+}
+
+function el(tag, texto){ const e = document.createElement(tag); if (texto !== undefined) e.textContent = texto; return e; }
+function opcoes(sel, valores, rotulo){ for (const v of valores){ const o = el("option", rotulo ? rotulo(v) : v); o.value = v; sel.append(o); } }
+
+const semDr = nome => nome.replace(/^\s*dra?\b\.?\s*/i,"").replace(/\s+/g," ").trim();
+const linhaExterna = nome => ({nome, ent:"Reforço", sai:"", a:null, b:null, externo:true});
+
+// Escala mais os médicos de fora que foram adicionados neste plantão
+function todos(){
+  const escala = lerEscala();
+  const nomes = new Set(escala.map(m => norm(m.nome)));
+  return [...escala, ...(plantao.extras || []).filter(n => !nomes.has(norm(n)))
+    .map(linhaExterna)];
+}
+
+function adicionar(nome, status){
+  nome = semDr(nome);
+  if (!nome) return;
+  const escala = todos();
+  const achado = casar(nome, [...new Set(escala.filter(m => m.nome).map(m => m.nome))]);
+  if (achado) nome = achado;
+  else {
+    (plantao.extras ||= []).push(nome);
+    lembrar(nome);
+    persistir();
+  }
+  const h = +$("hora").value;
+  const todas = todos();
+  if (todas.some(m => m.nome === nome && naEscala(m, h))){
+    $("avisoReforco").textContent = nome + " já está na escala das " + hh(h) + ". Troque o status na lista.";
+    return;
+  }
+  ajustes[todas.findIndex(m => m.nome === nome)] = status;
+  alterado = true;
+  $("nomeReforco").value = "";
+  atualizar();
+  $("avisoReforco").textContent = nome + " adicionado às " + hh(h) + ". Clique em salvar para guardar.";
+}
+
+function reforcosConhecidos(){ try { return JSON.parse(ler("reforcos","[]")); } catch { return []; } }
+function lembrar(nome){ gravar("reforcos", JSON.stringify([...new Set([...reforcosConhecidos(), nome])])); }
+
+function desenharReforcos(){
+  const presentes = new Set(linhas.filter(m => m.status !== "Sem plantão").map(m => m.nome));
+  // Quem já ajudou neste plantão volta com um clique
+  const antes = new Set(Object.values(plantao.horas).flatMap(x => x.medicos).filter(m => m.reforco).map(m => m.nome));
+  $("anteriores").replaceChildren(...[...antes].filter(n => !presentes.has(n)).map(n => {
+    const b = el("button", "+ " + n);
+    b.type = "button"; b.className = "sec";
+    b.onclick = () => adicionar(n, $("statusReforco").value);
+    return b;
+  }));
+  const nomes = new Set([...todos().map(m => m.nome), ...reforcosConhecidos()]);
+  $("conhecidos").replaceChildren(...[...nomes].filter(n => n && !presentes.has(n)).map(n => { const o = el("option"); o.value = n; return o; }));
+}
+
+function atualizar(){
+  const h = +$("hora").value;
+  const temFila = !!$("entrada").value.trim();
+  let escala = todos();
+  const nomes = [...new Set(escala.filter(m => m.nome).map(m => m.nome))];
+  const {lista, semMedico, naFila} = extrair($("entrada").value);
+
+  const atendendo = new Set(), semPar = [];
+  for (const m of lista){
+    let n = casar(m.nome, nomes);
+    // Em atendimento e fora da lista: entra sozinho como reforço (só é guardado ao salvar)
+    if (!n){ n = semDr(m.nome); semPar.push(n); escala = [...escala, linhaExterna(n)]; }
+    atendendo.add(n);
+  }
+
+  const salvo = plantao.horas[h];
+  if (!filaDigitada) $("naFila").value = temFila && naFila ? naFila : salvo?.fila ?? "";
+  const anterior = new Map((salvo?.medicos || []).map(m => [chave(m), m.status]));
+  linhas = escala.map((m, i) => {
+    if (!m.nome) return {...m, status:""};
+    const escalado = naEscala(m, h);
+    // Atendendo fora do horário: conta na linha da escala que o médico tiver
+    const fora = atendendo.has(m.nome) && !escala.some(x => x.nome === m.nome && naEscala(x, h))
+      && escala.findIndex(x => x.nome === m.nome) === i;
+    const antes = anterior.get(chave(m));
+    // Reforço: está atendendo, foi adicionado à mão ou já estava salvo neste horário
+    const extra = !escalado && (fora || ajustes[i] !== undefined || (antes !== undefined && antes !== "Sem plantão"));
+    let status = "Sem plantão";
+    if (escalado || extra) status = ajustes[i] ?? (temFila ? (atendendo.has(m.nome) ? "Atendendo" : "Disponível") : antes ?? "");
+    return {...m, status, escalado, fora: extra, i};
+  });
+
+  $("lista").replaceChildren(...linhas.filter(m => m.nome && !(m.externo && !m.fora)).map(m => {
+    const tr = el("tr");
+    const celula = el("td");
+    if (m.escalado || m.fora){
+      const s = el("select");
+      s.setAttribute("aria-label", "Status de " + m.nome);
+      opcoes(s, m.fora ? [...STATUS, "Sem plantão"] : STATUS, v => v === "Sem plantão" ? "Remover reforço" : v || "(em branco)");
+      s.value = m.status;
+      s.onchange = () => { ajustes[m.i] = s.value; alterado = true; atualizar(); };
+      celula.append(s);
+    } else { tr.className = "fora"; celula.textContent = "Sem plantão"; }
+    const medico = el("td", m.nome);
+    if (m.fora){ const selo = el("span", "Reforço"); selo.className = "selo"; medico.append(selo); }
+    tr.append(medico, el("td", m.externo ? "Fora da escala" : m.ent + " às " + m.sai), celula);
+    return tr;
+  }));
+
+  const daEscala = [...new Set(lerEscala().filter(m => m.nome).map(m => m.nome))];
+  $("vinculos").replaceChildren(...semPar.map(nome => {
+    const d = el("div"); d.className = "vinculo";
+    const sel = el("select");
+    sel.setAttribute("aria-label", "Vincular " + nome);
+    opcoes(sel, ["", ...daEscala], v => v || "É da escala? Escolha…");
+    sel.onchange = () => { vinculos[norm(nome)] = sel.value; gravar("vinculos", JSON.stringify(vinculos)); ajustes = {}; atualizar(); };
+    d.append(el("span", "Adicionado como reforço: " + nome), sel);
+    return d;
+  }));
+
+  const avisos = [];
+  if (temFila && !lista.length) avisos.push("Nenhum médico em atendimento encontrado. Confira se copiou a linha com o status.");
+  if (semMedico) avisos.push(semMedico + " atendimento(s) sem os dois nomes (paciente e médico). Confira no sistema.");
+    $("aviso").textContent = avisos.join(" ");
+
+  const c = contar();
+  const temDados = temFila || !!salvo || alterado;
+  $("resumo").textContent = temDados ? "" : "Cole a fila para preencher os status.";
+  $("tEscala").textContent = c.escala;
+  $("tAtendendo").textContent = temDados ? c.de("Atendendo").length : "–";
+  $("tDisponivel").textContent = temDados ? c.de("Disponível").length : "–";
+  $("tPausa").textContent = temDados ? c.de("Em pausa").length : "–";
+  $("tFila").textContent = $("naFila").value === "" ? "–" : $("naFila").value;
+  $("quando").textContent = dataBR() + " · " + hh(h);
+  $("salvar").textContent = (salvo ? "Atualizar " : "Salvar ") + hh(h);
+  $("salvar").disabled = !(temFila || alterado) || !linhas.length;
+  $("copiarRelatorio").disabled = !(temFila || salvo || alterado);
+  desenharPlantao();
+  desenharReforcos();
+}
+
+const chave = m => [m.nome, m.ent, m.sai].join("|");
+const ordem = h => (h - plantao.inicio + 24) % 24;
+const dataBR = () => plantao.data.split("-").reverse().join("/");
+
+function desenharPlantao(){
+  const salvas = Object.keys(plantao.horas).map(Number).sort((a,b) => ordem(a) - ordem(b));
+  $("horas").replaceChildren(...salvas.map(h => {
+    const b = el("button", hh(h) + " ✓");
+    b.type = "button";
+    b.setAttribute("aria-pressed", h === horaAtual);
+    b.onclick = () => irPara(h);
+    return b;
+  }));
+  $("exportar").disabled = !salvas.length;
+  if (!salvas.length) $("guardado").textContent = "Nenhum horário salvo ainda.";
+  else if (!$("guardado").dataset.erro) $("guardado").textContent = salvas.length + " horário(s) salvo(s) neste navegador.";
+}
+
+function persistir(){
+  const ok = gravar("plantao", JSON.stringify(plantao));
+  $("guardado").dataset.erro = ok ? "" : "1";
+  if (!ok) $("guardado").textContent = "Este navegador não está guardando os dados. Não feche a página antes de baixar a planilha.";
+}
+
+function irPara(h){
+  if (h !== horaAtual && alterado && !confirm("Há alterações não salvas em " + hh(horaAtual) + ". Descartar?")){
+    $("hora").value = horaAtual; return;
+  }
+  horaAtual = h; $("hora").value = h; $("entrada").value = ""; $("avisoReforco").textContent = ""; ajustes = {}; alterado = false; filaDigitada = false; atualizar();
+}
+
+function salvar(){
+  const guardados = new Set(todos().map(m => norm(m.nome)));
+  for (const m of linhas) if (m.externo && m.status !== "Sem plantão" && !guardados.has(norm(m.nome))){
+    (plantao.extras ||= []).push(m.nome); lembrar(m.nome);
+  }
+  plantao.horas[horaAtual] = {fila: $("naFila").value === "" ? "" : Math.max(0, Math.round(+$("naFila").value)), medicos: linhas.filter(m => m.nome).map(({nome,ent,sai,a,b,status,fora,externo}) => ({nome,ent,sai,a,b,status,externo, reforco: !!fora && status !== "Sem plantão"}))};
+  $("entrada").value = ""; $("avisoReforco").textContent = ""; ajustes = {}; alterado = false; filaDigitada = false;
+  persistir(); atualizar();
+}
+
+const hh = h => String(h).padStart(2,"0") + "h";
+function contar(){
+  const escalados = linhas.filter(m => (m.escalado || m.fora) && m.status !== "Sem plantão");
+  return {escala: escalados.length, de: s => escalados.filter(m => m.status === s).map(m => m.nome)};
+}
+function relatorio(){
+  const c = contar();
+  const bloco = (titulo, s) => { const n = c.de(s); return `${titulo}: ${n.length}` + (n.length ? "\n- " + n.join("\n- ") : ""); };
+  return [`Médicos às ${hh(horaAtual)} (${dataBR()})`, `Na escala: ${c.escala}`, `Pacientes na fila: ${$("naFila").value || "não informado"}`,
+    ...(linhas.some(m => m.fora && m.status !== "Sem plantão") ? ["Reforços: " + linhas.filter(m => m.fora && m.status !== "Sem plantão").map(m => m.nome).join(", ")] : []),
+    bloco("Atendendo","Atendendo"), bloco("Disponíveis","Disponível"), bloco("Em pausa","Em pausa")].join("\n\n");
+}
+
+async function copiar(botao, texto){
+  const rotulo = botao.dataset.rotulo ||= botao.textContent;
+  try { await navigator.clipboard.writeText(texto); botao.textContent = "Copiado"; }
+  catch { botao.textContent = "Não foi possível copiar"; }
+  setTimeout(() => botao.textContent = rotulo, 1600);
+}
+
+// ---------- Planilha .xlsx (um zip de arquivos XML, sem bibliotecas) ----------
+const CRC = [...Array(256).keys()].map(n => { for (let k=0;k<8;k++) n = n&1 ? 0xEDB88320 ^ (n>>>1) : n>>>1; return n>>>0; });
+const crc32 = d => (d.reduce((c,x) => CRC[(c^x)&255] ^ (c>>>8), 0xFFFFFFFF) ^ 0xFFFFFFFF) >>> 0;
+const num = (v,n) => Array.from({length:n}, (_,i) => (v >>> 8*i) & 255);
+
+function zip(arquivos){
+  const enc = new TextEncoder(), partes = [], indice = [];
+  let pos = 0;
+  for (const [nome, texto] of arquivos){
+    const n = enc.encode(nome), d = enc.encode(texto);
+    const comum = [...num(20,2), ...num(0x800,2), ...num(0,2), ...num(0,2), ...num(33,2), ...num(crc32(d),4), ...num(d.length,4), ...num(d.length,4), ...num(n.length,2), ...num(0,2)];
+    partes.push(new Uint8Array([...num(0x04034b50,4), ...comum]), n, d);
+    indice.push(new Uint8Array([...num(0x02014b50,4), ...num(20,2), ...comum, ...num(0,2), ...num(0,2), ...num(0,2), ...num(0,4), ...num(pos,4)]), n);
+    pos += 30 + n.length + d.length;
+  }
+  const tam = indice.reduce((t,p) => t + p.length, 0);
+  const fim = new Uint8Array([...num(0x06054b50,4), ...num(0,4), ...num(arquivos.length,2), ...num(arquivos.length,2), ...num(tam,4), ...num(pos,4), ...num(0,2)]);
+  return new Blob([...partes, ...indice, fim], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+const xml = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const col = i => (i >= 26 ? col(Math.floor(i/26)-1) : "") + String.fromCharCode(65 + i%26);
+// Estilos: 0 normal, 1 negrito, 2 cabeçalho, 3 atendendo, 4 disponível, 5 em pausa, 6 sem plantão, 7 texto com quebra
+const ESTILO = {"Atendendo":3, "Disponível":4, "Em pausa":5, "Sem plantão":6};
+
+function folha(linhasX, larguras, congelar, unir = []){
+  const corpo = linhasX.map((l, r) => `<row r="${r+1}"${r === 0 ? ' ht="34" customHeight="1"' : r === 1 ? ' ht="20" customHeight="1"' : ""}>` + l.map((c, i) => {
+    const ref = col(i) + (r+1), o = c && typeof c === "object" ? c : {v:c};
+    const s = o.s ? ` s="${o.s}"` : "";
+    if (o.f) return `<c r="${ref}"${s}><f>${xml(o.f)}</f><v>${o.v}</v></c>`;
+    if (typeof o.v === "number") return `<c r="${ref}"${s}><v>${o.v}</v></c>`;
+    if (o.v === undefined || o.v === "") return s ? `<c r="${ref}"${s}/>` : "";
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xml(o.v)}</t></is></c>`;
+  }).join("") + "</row>").join("");
+  const painel = congelar ? `<sheetViews><sheetView workbookViewId="0"><pane xSplit="${congelar[0]}" ySplit="${congelar[1]}" topLeftCell="${col(congelar[0])}${congelar[1]+1}" state="frozen"/></sheetView></sheetViews>` : "";
+  const cols = larguras.map((w,i) => `<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${painel}<cols>${cols}</cols><sheetData>${corpo}</sheetData>${unir.length ? `<mergeCells count="${unir.length}">${unir.map(u => `<mergeCell ref="${u}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.25" right="0.25" top="0.3" bottom="0.3" header="0" footer="0"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>`;
+}
+
+function montarPlanilha(){
+  const salvas = Object.keys(plantao.horas).map(Number).sort((a,b) => ordem(a) - ordem(b));
+  // Todas as horas entre a primeira e a última salva; as não salvas ficam em branco
+  const horas = [];
+  for (let k = ordem(salvas[0]); k <= ordem(salvas[salvas.length-1]); k++) horas.push((plantao.inicio + k) % 24);
+
+  const medicos = new Map(todos().filter(m => m.nome).map(m => [chave(m), m]));
+  for (const h of salvas) for (const m of plantao.horas[h].medicos) if (!medicos.has(chave(m))) medicos.set(chave(m), m);
+  const porHora = new Map(salvas.map(h => [h, new Map(plantao.horas[h].medicos.map(m => [chave(m), m.status]))]));
+  // Médico de fora só entra na planilha se ajudou em algum horário
+  for (const [k, m] of medicos) if (m.externo && ![...porHora.values()].some(x => x.has(k) && x.get(k) !== "Sem plantão")) medicos.delete(k);
+  const grade = [...medicos].map(([k, m]) => [m.nome, m.ent, m.sai, ...horas.map(h => {
+    const v = porHora.get(h)?.get(k) ?? (naEscala(m, h) ? "" : "Sem plantão");
+    return {v, s: ESTILO[v] || 0};
+  })]);
+
+  const ultima = 9 + grade.length;
+  const total = (rotulo, teste, criterio) => [{v:rotulo, s:11}, {s:11}, {s:11}, ...horas.map((h, j) => {
+    if (!porHora.has(h)) return {s:12};
+    const L = col(3+j), faixa = `${L}$10:${L}$${ultima}`;
+    return {s:12, v: grade.filter(l => teste(l[3+j].v)).length,
+      f: criterio ? `COUNTIF(${faixa},"${criterio}")` : `ROWS(${faixa})-COUNTIF(${faixa},"Sem plantão")`};
+  })];
+  const periodo = `Data: ${dataBR()}   •   Horários: ${hh(horas[0])} às ${hh(horas[horas.length-1])}   •   Gerado em ${new Date().toLocaleString("pt-BR", {dateStyle:"short", timeStyle:"short"})}`;
+  const topo = (titulo, n) => [
+    Array.from({length:n}, (_,i) => ({v: i ? "" : titulo, s:8})),
+    Array.from({length:n}, (_,i) => ({v: i ? "" : periodo, s:9})),
+    []
+  ];
+  const controle = [
+    ...topo("CONTROLE DE MÉDICOS POR HORA", 3 + horas.length),
+    total("Na escala", v => v !== "Sem plantão"),
+    total("Atendendo", v => v === "Atendendo", "Atendendo"),
+    total("Disponíveis", v => v === "Disponível", "Disponível"),
+    total("Em pausa", v => v === "Em pausa", "Em pausa"),
+    [{v:"Na fila", s:11}, {s:11}, {s:11}, ...horas.map(h => ({v: plantao.horas[h]?.fila ?? "", s:12}))],
+    ["Médico","Entrada","Saída", ...horas.map(hh)].map(v => ({v, s:2})),
+    ...grade.map(([nome, ...resto]) => [{v:nome, s:10}, ...resto.map((c, i) => i < 2 ? {v:c, s:13} : c)])
+  ];
+
+  const relatorioX = [...topo("RELATÓRIO POR HORA", 10), ["Hora","Na fila","Na escala","Atendendo","Disponíveis","Em pausa","Quem está atendendo","Quem está disponível","Quem está em pausa","Reforços (fora da escala)"].map(v => ({v, s:2})),
+    ...salvas.map(h => {
+      const ms = plantao.horas[h].medicos;
+      const quem = s => ms.filter(m => m.status === s).map(m => m.nome);
+      const listas = ["Atendendo","Disponível","Em pausa"].map(quem);
+      return [...[hh(h), plantao.horas[h].fila ?? "", ms.filter(m => m.status !== "Sem plantão").length, ...listas.map(l => l.length)].map(v => ({v, s:13})), ...listas.map(l => ({v:l.join(", "), s:7})), {v: ms.filter(m => m.reforco).map(m => m.nome).join(", "), s:7}];
+    })];
+
+  const M = "http://schemas.openxmlformats.org/", cab = '<?xml version="1.0" encoding="UTF-8"?>';
+  const fundo = c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`;
+  const meio = '<alignment horizontal="center" vertical="center"/>', centroV = '<alignment vertical="center"/>';
+  const xf = (fonte, preench, alinha="", borda=1) => `<xf numFmtId="0" fontId="${fonte}" fillId="${preench}" borderId="${borda}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${alinha}</xf>`;
+  const fonte = (tam, cor, negrito) => `<font>${negrito ? "<b/>" : ""}<sz val="${tam}"/><color rgb="FF${cor}"/><name val="Calibri"/></font>`;
+  const fontes = [fonte(11,"000000"), fonte(11,"000000",true), fonte(11,"FFFFFF",true), fonte(11,"8A8A8A"), fonte(18,"FFFFFF",true), fonte(11,"FFFFFF")];
+  const fundos = ["0B6E75","D7F0DB","DCEBFA","FDEBC8","EFEFEF","084C52","E7F1F2"].map(fundo);
+  const lado = n => `<${n} style="thin"><color rgb="FFD0DCDF"/></${n}>`;
+  // 0-7 como antes; 8 título, 9 subtítulo, 10 nome, 11 rótulo do total, 12 total, 13 centralizado
+  const xfs = [xf(0,0,"",0), xf(1,0), xf(2,2,meio), xf(0,3,meio), xf(0,4,meio), xf(0,5,meio), xf(3,6,meio),
+    xf(0,0,'<alignment wrapText="1" vertical="top"/>'), xf(4,7,centroV,0), xf(5,2,centroV,0), xf(1,0), xf(1,8), xf(1,8,meio), xf(0,0,'<alignment horizontal="center" vertical="top"/>')];
+  const estilos = `${cab}<styleSheet xmlns="${M}spreadsheetml/2006/main"><fonts count="${fontes.length}">${fontes.join("")}</fonts><fills count="${fundos.length+2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fundos.join("")}</fills><borders count="2"><border/><border>${["left","right","top","bottom"].map(lado).join("")}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs></styleSheet>`;
+  const rel = (id, tipo, alvo) => `<Relationship Id="${id}" Type="${M}officeDocument/2006/relationships/${tipo}" Target="${alvo}"/>`;
+  const rels = corpo => `${cab}<Relationships xmlns="${M}package/2006/relationships">${corpo}</Relationships>`;
+  const tipo = (parte, t) => `<Override PartName="/xl/${parte}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${t}+xml"/>`;
+
+  return zip([
+    ["[Content_Types].xml", `${cab}<Types xmlns="${M}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${tipo("workbook.xml","sheet.main")}${tipo("styles.xml","styles")}${tipo("worksheets/sheet1.xml","worksheet")}${tipo("worksheets/sheet2.xml","worksheet")}</Types>`],
+    ["_rels/.rels", rels(rel("rId1","officeDocument","xl/workbook.xml"))],
+    ["xl/workbook.xml", `${cab}<workbook xmlns="${M}spreadsheetml/2006/main" xmlns:r="${M}officeDocument/2006/relationships"><sheets><sheet name="Controle" sheetId="1" r:id="rId1"/><sheet name="Relatório por hora" sheetId="2" r:id="rId2"/></sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels", rels(rel("rId1","worksheet","worksheets/sheet1.xml") + rel("rId2","worksheet","worksheets/sheet2.xml") + rel("rId3","styles","styles.xml"))],
+    ["xl/styles.xml", estilos],
+    ["xl/worksheets/sheet1.xml", folha(controle, [24,9,9, ...horas.map(() => 13)], [3,9], [`A1:${col(2+horas.length)}1`, `A2:${col(2+horas.length)}2`])],
+    ["xl/worksheets/sheet2.xml", folha(relatorioX, [8,9,11,11,12,10,48,48,32,32], [1,4], ["A1:J1","A2:J2"])]
+  ]);
+}
+
+function exportar(){
+  if (alterado || $("entrada").value.trim()){
+    if (!confirm("O horário " + hh(horaAtual) + " ainda não foi salvo e vai ficar de fora. Baixar assim mesmo?")) return;
+  }
+  const a = el("a");
+  a.href = URL.createObjectURL(montarPlanilha());
+  a.download = `controle-medicos-${plantao.data}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+opcoes($("hora"), [...Array(24).keys()], hh);
+opcoes($("inicio"), [...Array(24).keys()], hh);
+const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+plantao.data ||= hoje();
+$("data").value = plantao.data;
+$("inicio").value = plantao.inicio;
+horaAtual = new Date().getHours();
+$("hora").value = horaAtual;
+$("escala").value = ler("escala", ESCALA_PADRAO);
+
+$("data").onchange = () => { plantao.data = $("data").value || hoje(); persistir(); atualizar(); };
+$("inicio").onchange = () => { plantao.inicio = +$("inicio").value; persistir(); atualizar(); };
+$("hora").onchange = () => irPara(+$("hora").value);
+$("entrada").addEventListener("input", atualizar);
+$("naFila").addEventListener("input", () => { filaDigitada = true; alterado = true; atualizar(); });
+$("escala").addEventListener("input", () => { gravar("escala", $("escala").value); ajustes = {}; atualizar(); });
+$("limpar").onclick = () => { $("entrada").value = ""; $("avisoReforco").textContent = ""; ajustes = {}; alterado = false; filaDigitada = false; atualizar(); };
+$("salvar").onclick = salvar;
+$("reforco").onsubmit = e => { e.preventDefault(); adicionar($("nomeReforco").value, $("statusReforco").value); };
+$("exportar").onclick = exportar;
+$("novo").onclick = () => {
+  if (!confirm("Apagar os horários salvos e começar outro plantão? Baixe a planilha antes, se ainda não baixou.")) return;
+  plantao = {data: hoje(), inicio: plantao.inicio, horas: {}, extras: []};
+  $("data").value = plantao.data; $("entrada").value = ""; $("avisoReforco").textContent = ""; ajustes = {}; alterado = false; filaDigitada = false;
+  persistir(); atualizar();
+};
+$("copiarRelatorio").onclick = e => copiar(e.target, relatorio());
+atualizar();
+</script>
+</body>
+</html>
